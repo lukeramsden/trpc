@@ -34,9 +34,9 @@ export type ParserSuperstructEsque<TInput> = {
   create: (input: unknown) => TInput;
 };
 
-export type ParserCustomValidatorEsque<TInput> = (
-  input: unknown,
-) => Promise<TInput> | TInput;
+export type ParserCustomValidatorEsque<TOutput, TInput = unknown> = (
+  input: TInput,
+) => Promise<TOutput> | TOutput;
 
 export type ParserYupEsque<TInput> = {
   validateSync: (input: unknown) => TInput;
@@ -46,12 +46,19 @@ export type ParserScaleEsque<TInput> = {
   assert(value: unknown): asserts value is TInput;
 };
 
-export type ParserWithoutInput<TInput> =
-  | ParserCustomValidatorEsque<TInput>
-  | ParserMyZodEsque<TInput>
-  | ParserScaleEsque<TInput>
-  | ParserSuperstructEsque<TInput>
-  | ParserYupEsque<TInput>;
+export type ParserWithoutInput<TOutput> =
+  | ParserCustomValidatorEsque<TOutput>
+  | ParserMyZodEsque<TOutput>
+  | ParserScaleEsque<TOutput>
+  | ParserSuperstructEsque<TOutput>
+  | ParserYupEsque<TOutput>;
+
+/**
+ * Parser with explicit input type (for transforms/codecs)
+ * Used when the input type differs from the output type
+ */
+export type ParserWithTransform<TInput, TOutput> =
+  ParserCustomValidatorEsque<TOutput, TInput>;
 
 export type ParserWithInputOutput<TInput, TParsedInput> =
   | ParserZodEsque<TInput, TParsedInput>
@@ -59,7 +66,10 @@ export type ParserWithInputOutput<TInput, TParsedInput> =
   | ParserArkTypeEsque<TInput, TParsedInput>
   | ParserStandardSchemaEsque<TInput, TParsedInput>;
 
-export type Parser = ParserWithInputOutput<any, any> | ParserWithoutInput<any>;
+export type Parser =
+  | ParserWithInputOutput<any, any>
+  | ParserWithoutInput<any>
+  | ParserWithTransform<any, any>;
 
 export type inferParser<TParser extends Parser> =
   TParser extends ParserStandardSchemaEsque<infer $TIn, infer $TOut>
@@ -72,14 +82,34 @@ export type inferParser<TParser extends Parser> =
           in: $TIn;
           out: $TOut;
         }
-      : TParser extends ParserWithoutInput<infer $InOut>
-        ? {
-            in: $InOut;
-            out: $InOut;
-          }
-        : never;
+      : // Check for custom validator functions with explicit input types
+        TParser extends (input: infer $TIn) => infer $TOut | Promise<infer $TOut>
+        ? // If input is 'unknown', use output type for both (backward compat for validators)
+          // If input is specific, use both types (for transforms/codecs)
+          unknown extends $TIn
+          ? {
+              in: $TOut;
+              out: $TOut;
+            }
+          : {
+              in: $TIn;
+              out: $TOut;
+            }
+        : TParser extends ParserWithoutInput<infer $InOut>
+          ? {
+              in: $InOut;
+              out: $InOut;
+            }
+          : never;
 
-export type ParseFn<TType> = (value: unknown) => Promise<TType> | TType;
+/**
+ * A parse/transform function type
+ * @template TOutput - The output type of the parse function
+ * @template TInput - The input type of the parse function (defaults to unknown for validators)
+ */
+export type ParseFn<TOutput, TInput = unknown> = (
+  value: TInput,
+) => Promise<TOutput> | TOutput;
 
 export function getParseFn<TType>(procedureParser: Parser): ParseFn<TType> {
   const parser = procedureParser as any;
