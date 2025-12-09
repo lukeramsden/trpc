@@ -575,3 +575,39 @@ test('backward compat: unknown input still works', async () => {
   expectTypeOf(output.name).toBeString();
   expect(output).toEqual({ name: 'test' });
 });
+
+// Skip this test until Zod is upgraded to v4.1+ which has codec support
+// Codecs were introduced in Zod 4.1.0: https://zod.dev/codecs
+test.skip('zod codec (requires Zod v4.1+)', async () => {
+  const trpc = initTRPC.create();
+
+  // This is how it would work with actual Zod codecs once available:
+  //
+  // const stringToBigInt = z.codec(z.string(), z.bigint(), {
+  //   decode: (s) => BigInt(s),
+  //   encode: (n) => n.toString(),
+  // });
+  //
+  // // Helper to create an encoder from a codec schema
+  // function encode<TSchema extends z.ZodType>(schema: TSchema) {
+  //   return (value: z.output<TSchema>): z.input<TSchema> => schema.encode(value);
+  // }
+  //
+  // const router = trpc.router({
+  //   q: trpc.procedure
+  //     .output(encode(z.object({ value: stringToBigInt })))
+  //     .query(() => {
+  //       // Resolver returns bigint (decoded type)
+  //       return { value: 123n };
+  //     }),
+  // });
+  //
+  // await using ctx = testServerAndClientResource(router);
+  // const output = await ctx.client.q.query();
+  // // Client receives string (encoded type)
+  // expectTypeOf(output.value).toBeString();
+  // expect(output).toEqual({ value: '123' });
+
+  // For now, just pass - this test documents the intended usage
+  expect(true).toBe(true);
+});
