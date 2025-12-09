@@ -576,6 +576,67 @@ test('backward compat: unknown input still works', async () => {
   expect(output).toEqual({ name: 'test' });
 });
 
+test('outputEncoder with codec-like schema', async () => {
+  // Test the new outputEncoder() method with a codec-like schema
+  // This simulates what Zod v4.1+ codecs look like
+
+  const trpc = initTRPC.create();
+
+  // Create a mock codec schema that mimics Zod codec structure
+  const mockCodecSchema = {
+    _input: '' as string, // Wire type (encoded)
+    _output: 0n as bigint, // Runtime type (decoded)
+    encode: (value: bigint): string => value.toString(),
+    // parse would go the other direction: string -> bigint
+    parse: (value: unknown) => BigInt(value as string),
+  };
+
+  const router = trpc.router({
+    q: trpc.procedure
+      .outputEncoder(mockCodecSchema)
+      .query(() => {
+        // Resolver returns bigint (decoded/runtime type)
+        return 123n;
+      }),
+  });
+
+  await using ctx = testServerAndClientResource(router);
+
+  const output = await ctx.client.q.query();
+  // Client receives string (encoded/wire type)
+  expectTypeOf(output).toBeString();
+  expect(output).toBe('123');
+});
+
+test('outputEncoder with nested codec-like schema', async () => {
+  const trpc = initTRPC.create();
+
+  // Simulate a schema with nested codec - like z.object({ value: stringToBigInt })
+  const mockNestedCodecSchema = {
+    _input: { value: '' } as { value: string },
+    _output: { value: 0n } as { value: bigint },
+    encode: (obj: { value: bigint }): { value: string } => ({
+      value: obj.value.toString(),
+    }),
+  };
+
+  const router = trpc.router({
+    q: trpc.procedure
+      .outputEncoder(mockNestedCodecSchema)
+      .query(() => {
+        // Resolver returns the decoded type (with bigint)
+        return { value: 42n };
+      }),
+  });
+
+  await using ctx = testServerAndClientResource(router);
+
+  const output = await ctx.client.q.query();
+  // Client receives the encoded type (with string)
+  expectTypeOf(output.value).toBeString();
+  expect(output).toEqual({ value: '42' });
+});
+
 // Skip this test until Zod is upgraded to v4.1+ which has codec support
 // Codecs were introduced in Zod 4.1.0: https://zod.dev/codecs
 test.skip('zod codec (requires Zod v4.1+)', async () => {
@@ -588,14 +649,9 @@ test.skip('zod codec (requires Zod v4.1+)', async () => {
   //   encode: (n) => n.toString(),
   // });
   //
-  // // Helper to create an encoder from a codec schema
-  // function encode<TSchema extends z.ZodType>(schema: TSchema) {
-  //   return (value: z.output<TSchema>): z.input<TSchema> => schema.encode(value);
-  // }
-  //
   // const router = trpc.router({
   //   q: trpc.procedure
-  //     .output(encode(z.object({ value: stringToBigInt })))
+  //     .outputEncoder(z.object({ value: stringToBigInt }))
   //     .query(() => {
   //       // Resolver returns bigint (decoded type)
   //       return { value: 123n };

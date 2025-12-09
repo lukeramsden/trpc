@@ -46,6 +46,16 @@ export type ParserScaleEsque<TInput> = {
   assert(value: unknown): asserts value is TInput;
 };
 
+/**
+ * Parser with encode capability (e.g., Zod v4.1+ codecs)
+ * encode() transforms _output (runtime type) → _input (wire type)
+ */
+export type ParserWithEncode<TInput, TOutput> = {
+  _input: TInput;
+  _output: TOutput;
+  encode: (value: TOutput) => TInput | Promise<TInput>;
+};
+
 export type ParserWithoutInput<TOutput> =
   | ParserCustomValidatorEsque<TOutput>
   | ParserMyZodEsque<TOutput>
@@ -70,6 +80,11 @@ export type Parser =
   | ParserWithInputOutput<any, any>
   | ParserWithoutInput<any>
   | ParserWithTransform<any, any>;
+
+/**
+ * Encoder type - a schema that can encode values (like Zod codecs)
+ */
+export type Encoder = ParserWithEncode<any, any>;
 
 export type inferParser<TParser extends Parser> =
   TParser extends ParserStandardSchemaEsque<infer $TIn, infer $TOut>
@@ -167,4 +182,49 @@ export function getParseFn<TType>(procedureParser: Parser): ParseFn<TType> {
   }
 
   throw new Error('Could not find a validator fn');
+}
+
+/**
+ * Infer encoder types - for output encoding, types are swapped:
+ * - 'in' is what the resolver returns (_output / decoded type)
+ * - 'out' is what the client receives (_input / encoded type)
+ */
+export type inferEncoder<TEncoder extends Encoder> =
+  TEncoder extends ParserWithEncode<infer $TIn, infer $TOut>
+    ? {
+        // Swapped for encode direction: resolver returns decoded, client gets encoded
+        in: $TOut; // What resolver returns (decoded/runtime type)
+        out: $TIn; // What client receives (encoded/wire type)
+      }
+    : never;
+
+/**
+ * Get the encode function from a schema with encode capability
+ * Used for output encoding with Zod codecs
+ */
+export function getEncodeFn<TEncoded, TDecoded>(
+  encoder: ParserWithEncode<TEncoded, TDecoded>,
+): ParseFn<TEncoded, TDecoded> {
+  if (typeof encoder.encode === 'function') {
+    return encoder.encode.bind(encoder);
+  }
+
+  // Check for encodeAsync (if Zod adds it in the future)
+  if (typeof (encoder as any).encodeAsync === 'function') {
+    return (encoder as any).encodeAsync.bind(encoder);
+  }
+
+  throw new Error('Could not find an encode fn');
+}
+
+/**
+ * Check if a schema has encode capability (is a codec)
+ */
+export function hasEncodeFn(schema: unknown): schema is Encoder {
+  return (
+    typeof schema === 'object' &&
+    schema !== null &&
+    'encode' in schema &&
+    typeof (schema as any).encode === 'function'
+  );
 }
