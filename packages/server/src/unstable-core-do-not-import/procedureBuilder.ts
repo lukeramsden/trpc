@@ -11,8 +11,8 @@ import {
   createOutputMiddleware,
   middlewareMarker,
 } from './middleware';
-import type { inferParser, Parser } from './parser';
-import { getParseFn } from './parser';
+import type { Encoder, inferEncoder, inferParser, Parser } from './parser';
+import { getEncodeFn, getParseFn } from './parser';
 import type {
   AnyMutationProcedure,
   AnyProcedure,
@@ -229,6 +229,35 @@ export interface ProcedureBuilder<
     TInputOut,
     IntersectIfDefined<TOutputIn, inferParser<$Parser>['in']>,
     IntersectIfDefined<TOutputOut, inferParser<$Parser>['out']>,
+    TCaller
+  >;
+  /**
+   * Add an output encoder to the procedure (for Zod v4.1+ codecs).
+   * Unlike `.output()` which uses parse(), this uses encode() which transforms
+   * the resolver's return value (decoded/runtime type) to the wire format (encoded type).
+   *
+   * @example
+   * ```ts
+   * const stringToBigInt = z.codec(z.string(), z.bigint(), {
+   *   decode: (s) => BigInt(s),
+   *   encode: (n) => n.toString(),
+   * });
+   *
+   * procedure
+   *   .outputEncoder(z.object({ value: stringToBigInt }))
+   *   .query(() => ({ value: 123n })); // Returns bigint, client receives string
+   * ```
+   */
+  outputEncoder<$Encoder extends Encoder>(
+    schema: $Encoder,
+  ): ProcedureBuilder<
+    TContext,
+    TMeta,
+    TContextOverrides,
+    TInputIn,
+    TInputOut,
+    IntersectIfDefined<TOutputIn, inferEncoder<$Encoder>['in']>,
+    IntersectIfDefined<TOutputOut, inferEncoder<$Encoder>['out']>,
     TCaller
   >;
   /**
@@ -511,6 +540,13 @@ export function createBuilder<TContext, TMeta>(
       return createNewBuilder(_def, {
         output,
         middlewares: [createOutputMiddleware(parser)],
+      });
+    },
+    outputEncoder(encoder: Encoder) {
+      const encodeFn = getEncodeFn(encoder);
+      return createNewBuilder(_def, {
+        output: encoder,
+        middlewares: [createOutputMiddleware(encodeFn)],
       });
     },
     meta(meta) {

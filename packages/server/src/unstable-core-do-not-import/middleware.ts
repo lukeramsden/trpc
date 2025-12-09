@@ -211,8 +211,13 @@ export function createInputMiddleware<TInput>(parse: ParseFn<TInput>) {
 
 /**
  * @internal
+ * Creates an output middleware that validates/transforms the resolver output
+ * @template TOutput - The output type after transformation (what client receives)
+ * @template TInput - The input type before transformation (what resolver returns)
  */
-export function createOutputMiddleware<TOutput>(parse: ParseFn<TOutput>) {
+export function createOutputMiddleware<TOutput, TInput = unknown>(
+  parse: ParseFn<TOutput, TInput>,
+) {
   const outputMiddleware: AnyMiddlewareFunction =
     async function outputValidatorMiddleware({ next }) {
       const result = await next();
@@ -221,7 +226,7 @@ export function createOutputMiddleware<TOutput>(parse: ParseFn<TOutput>) {
         return result;
       }
       try {
-        const data = await parse(result.data);
+        const data = await parse(result.data as TInput);
         return {
           ...result,
           data,
